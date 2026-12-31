@@ -4,7 +4,13 @@ on:
   push:
     branches:
       - main
+    paths-ignore:
+      - "README.md"
+      - "docs/**"
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build-apk:
@@ -12,6 +18,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Set up Java 17
         uses: actions/setup-java@v4
@@ -36,9 +44,37 @@ jobs:
       - name: Build release APK
         run: flutter build apk --release --flavor github
 
+      - name: Prepare release metadata and APKs
+        id: meta
+        run: |
+          VERSION=$(grep '^version:' pubspec.yaml | awk '{print $2}' | cut -d+ -f1)
+          SHORT_SHA=$(git rev-parse --short HEAD)
+          TAG="v${VERSION}-b${{ github.run_number }}-${SHORT_SHA}"
+
+          mkdir -p release-apks
+          cp build/app/outputs/flutter-apk/app-armeabi-v7a-github-release.apk "release-apks/arc-caffeinated-v${VERSION}-${SHORT_SHA}-armeabi-v7a.apk"
+          cp build/app/outputs/flutter-apk/app-arm64-v8a-github-release.apk "release-apks/arc-caffeinated-v${VERSION}-${SHORT_SHA}-arm64-v8a.apk"
+          cp build/app/outputs/flutter-apk/app-github-release.apk "release-apks/arc-caffeinated-v${VERSION}-${SHORT_SHA}-universal.apk"
+          ls -lh release-apks
+
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "short_sha=$SHORT_SHA" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: arc-launcher-release-apk
-          path: build/app/outputs/flutter-apk/*.apk
+          path: release-apks/*.apk
           if-no-files-found: error
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: Arc Launcher Caffeinated v${{ steps.meta.outputs.version }} (${{ steps.meta.outputs.short_sha }})
+          generate_release_notes: true
+          make_latest: true
+          draft: false
+          prerelease: false
+          files: release-apks/*.apk
