@@ -147,8 +147,9 @@ public class MainActivity extends FlutterActivity {
 
     private long prevTotalCpu = -1;
     private long prevIdleCpu = -1;
-    private double prevUptimeSec = -1.0;
-    private double prevUptimeIdleSec = -1.0;
+    private long prevProcCpuMs = -1;
+    private long prevProcWallMs = -1;
+    private boolean procStatBlocked = false;
 
     private Map<String, Object> getSystemStats() {
         Map<String, Object> stats = new HashMap<>();
@@ -177,66 +178,84 @@ public class MainActivity extends FlutterActivity {
     }
 
     private double readCpuUsagePercent() {
-        try (java.io.BufferedReader reader = new java.io.BufferedReader(new java.io.FileReader("/proc/stat"))) {
-            String line = reader.readLine();
-            if (line != null && line.startsWith("cpu ")) {
-                String[] parts = line.trim().split("\\s+");
-                if (parts.length >= 5) {
-                    long user = Long.parseLong(parts[1]);
-                    long nice = Long.parseLong(parts[2]);
-                    long system = Long.parseLong(parts[3]);
-                    long idle = Long.parseLong(parts[4]);
-                    long iowait = parts.length > 5 ? Long.parseLong(parts[5]) : 0L;
-                    long irq = parts.length > 6 ? Long.parseLong(parts[6]) : 0L;
-                    long softirq = parts.length > 7 ? Long.parseLong(parts[7]) : 0L;
-                    long steal = parts.length > 8 ? Long.parseLong(parts[8]) : 0L;
+        if (!procStatBlocked) {
+            try (java.io.BufferedReader reader = new java.io.BufferedReader(new java.io.FileReader("/proc/stat"))) {
+                String line = reader.readLine();
+                if (line != null && line.startsWith("cpu ")) {
+                    String[] parts = line.trim().split("\\s+");
+                    if (parts.length >= 5) {
+                        long user = Long.parseLong(parts[1]);
+                        long nice = Long.parseLong(parts[2]);
+                        long system = Long.parseLong(parts[3]);
+                        long idle = Long.parseLong(parts[4]);
+                        long iowait = parts.length > 5 ? Long.parseLong(parts[5]) : 0L;
+                        long irq = parts.length > 6 ? Long.parseLong(parts[6]) : 0L;
+                        long softirq = parts.length > 7 ? Long.parseLong(parts[7]) : 0L;
+                        long steal = parts.length > 8 ? Long.parseLong(parts[8]) : 0L;
 
-                    long idleAll = idle + iowait;
-                    long total = user + nice + system + idleAll + irq + softirq + steal;
+                        long idleAll = idle + iowait;
+                        long total = user + nice + system + idleAll + irq + softirq + steal;
 
-                    if (prevTotalCpu >= 0 && total > prevTotalCpu) {
-                        long totalDelta = total - prevTotalCpu;
-                        long idleDelta = Math.max(0L, idleAll - prevIdleCpu);
+                        if (prevTotalCpu >= 0 && total > prevTotalCpu) {
+                            long totalDelta = total - prevTotalCpu;
+                            long idleDelta = Math.max(0L, idleAll - prevIdleCpu);
+                            prevTotalCpu = total;
+                            prevIdleCpu = idleAll;
+                            double usage = ((totalDelta - idleDelta) * 100.0) / totalDelta;
+                            return Math.max(0.0, Math.min(100.0, usage));
+                        }
                         prevTotalCpu = total;
                         prevIdleCpu = idleAll;
-                        double usage = ((totalDelta - idleDelta) * 100.0) / totalDelta;
-                        return Math.max(0.0, Math.min(100.0, usage));
+                        return 0.0;
                     }
-                    prevTotalCpu = total;
-                    prevIdleCpu = idleAll;
-                    return 0.0;
                 }
+            } catch (Throwable ignored) {
+                procStatBlocked = true;
             }
-        } catch (Throwable ignored) {
-            // Android 8+ SELinux blocks /proc/stat for untrusted_app; fall back to /proc/uptime.
         }
 
-        try (java.io.BufferedReader reader = new java.io.BufferedReader(new java.io.FileReader("/proc/uptime"))) {
-            String line = reader.readLine();
-            if (line != null) {
-                String[] parts = line.trim().split("\\s+");
-                if (parts.length >= 2) {
-                    double uptimeSec = Double.parseDouble(parts[0]);
-                    double idleSec = Double.parseDouble(parts[1]);
-                    int cores = Math.max(1, Runtime.getRuntime().availableProcessors());
-                    if (prevUptimeSec >= 0.0 && uptimeSec > prevUptimeSec) {
-                        double dt = uptimeSec - prevUptimeSec;
-                        double dIdle = Math.max(0.0, idleSec - prevUptimeIdleSec);
-                        prevUptimeSec = uptimeSec;
-                        prevUptimeIdleSec = idleSec;
-                        double totalCoreTime = dt * cores;
-                        double usage = ((totalCoreTime - dIdle) * 100.0) / totalCoreTime;
-                        return Math.max(0.0, Math.min(100.0, usage));
+        if (checkCallingOrSelfPermission("android.permission.DUMP") == PackageManager.PERMISSION_GRANTED) {
+            try {
+                android.os.ParcelFileDescriptor[] pipe = android.os.ParcelFileDescriptor.createPipe();
+                android.os.ParcelFileDescriptor readSide = pipe[0];
+                android.os.ParcelFileDescriptor writeSide = pipe[1];
+                boolean dumped = android.os.Debug.dumpService("cpuinfo", writeSide.getFileDescriptor(), new String[0]);
+                writeSide.close();
+                if (dumped) {
+                    try (java.io.BufferedReader reader = new java.io.BufferedReader(
+                            new java.io.InputStreamReader(new android.os.ParcelFileDescriptor.AutoCloseInputStream(readSide)))) {
+                        String line;
+                        java.util.regex.Pattern p = java.util.regex.Pattern.compile("^\\s*([0-9]+(?:\\.[0-9]+)?)%\\s+TOTAL:");
+                        while ((line = reader.readLine()) != null) {
+                            java.util.regex.Matcher m = p.matcher(line);
+                            if (m.find()) {
+                                double val = Double.parseDouble(m.group(1));
+                                return Math.max(0.0, Math.min(100.0, val));
+                            }
+                        }
                     }
-                    prevUptimeSec = uptimeSec;
-                    prevUptimeIdleSec = idleSec;
-                    return 0.0;
+                } else {
+                    readSide.close();
                 }
+            } catch (Throwable t) {
+                android.util.Log.w("MainActivity", "dumpService(cpuinfo) failed: " + t.getMessage());
             }
-        } catch (Throwable t) {
-            android.util.Log.w("MainActivity", "Unable to read /proc/uptime: " + t.getMessage());
         }
-        return -1.0;
+
+        long nowWallMs = android.os.SystemClock.elapsedRealtime();
+        long nowProcMs = android.os.Process.getElapsedCpuTime();
+        int cores = Math.max(1, Runtime.getRuntime().availableProcessors());
+        if (prevProcWallMs >= 0 && nowWallMs > prevProcWallMs) {
+            long dWall = nowWallMs - prevProcWallMs;
+            long dProc = Math.max(0L, nowProcMs - prevProcCpuMs);
+            prevProcWallMs = nowWallMs;
+            prevProcCpuMs = nowProcMs;
+            double usage = (dProc * 100.0) / (dWall * (double) cores);
+            return Math.max(0.0, Math.min(100.0, usage));
+        }
+        prevProcWallMs = nowWallMs;
+        prevProcCpuMs = nowProcMs;
+        return 0.0;
     }
 
     private Map<String, Object> cleanMemory() {
