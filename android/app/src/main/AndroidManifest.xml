@@ -64,7 +64,7 @@
         android:banner="@drawable/banner"
         android:fullBackupContent="true"
         android:icon="@mipmap/ic_launcher"
-        android:label="Arc Launcher"
+        android:label="Arc Launcher Custom"
         android:requestLegacyExternalStorage="true"
         android:usesCleartextTraffic="true">
         <!--
