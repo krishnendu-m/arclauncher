@@ -20,6 +20,7 @@ import 'package:arclauncher/providers/apps_service.dart';
 import 'package:arclauncher/providers/update_service.dart';
 import 'package:arclauncher/build_flags.dart';
 import 'package:arclauncher/widgets/settings/applications_panel_page.dart';
+import 'package:arclauncher/widgets/settings/backup_restore_page.dart';
 import 'package:arclauncher/widgets/settings/flauncher_about_dialog.dart';
 import 'package:arclauncher/widgets/settings/interface_settings_page.dart';
 import 'package:arclauncher/widgets/settings/update_dialogs.dart';
@@ -65,6 +66,12 @@ class SettingsPanelPage extends StatelessWidget {
                   leading: const Icon(Icons.settings_suggest_outlined),
                   title: Text(localizations.system, style: Theme.of(context).textTheme.bodyMedium),
                   onPressed: () => Navigator.of(context).pushNamed(GeneralSettingsPage.routeName),
+                ),
+                FocusableSettingsTile(
+                  showChevron: true,
+                  leading: const Icon(Icons.backup_outlined),
+                  title: Text('Backup & Restore', style: Theme.of(context).textTheme.bodyMedium),
+                  onPressed: () => Navigator.of(context).pushNamed(BackupRestorePage.routeName),
                 ),
                 const SettingsSectionDivider(),
                 FocusableSettingsTile(

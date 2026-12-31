@@ -1,3 +1,25 @@
+# Arc Launcher (Caffeinated Fork)
+
+> **Fork (`krishnendu-m/arclauncher`) — Package ID: `com.omeda.arc.caffeinated`**
+>
+> Customizations added on top of upstream [meddouribadis/arclauncher](https://github.com/meddouribadis/arclauncher):
+>
+> 1. **Top-Bar CPU & RAM Ring Gauges (`lib/widgets/system_stats_rings.dart`):**
+>    - Two compact `22×22` circular `Canvas` progress rings positioned right next to the Wi-Fi icon in `FocusAwareAppBar`.
+>    - Color-coded rings (`<60%` green, `60–85%` amber, `>85%` red) with wireframe CPU microchip and RAM stick icons that dynamically switch between white and black based on the top-left wallpaper/gradient luminance.
+>    - Reads live CPU delta from `/proc/stat` and RAM usage from `ActivityManager.MemoryInfo` every 2.5s only while the launcher is resumed (`onPause` stops polling).
+>    - Full D-pad focus highlight (`AppBarFocusRing`) and remote navigation support.
+> 2. **One-Click RAM Cleaner:**
+>    - Clicking/pressing Enter on the RAM ring animates a brief pulse + spin, calls `ActivityManager.killBackgroundProcesses` (plus `forceStopPackage` when `FORCE_STOP_PACKAGES` is granted, falling back gracefully otherwise) on non-whitelisted background user apps, and displays a floating `SnackBar` with the MB freed.
+>    - Strict whitelist protects the launcher itself, `android`, `com.android.systemui`, `com.android.settings`, `com.android.tv.settings`, `com.google.android.gms`, `com.google.android.gsf`, TV/settings/media providers, active IMEs, enabled accessibility services, and foreground apps.
+> 3. **In-App Backup & Restore UI (`lib/widgets/settings/backup_restore_page.dart`):**
+>    - Added **Backup & Restore** directly in the main Settings menu (`SettingsPanelPage`) to export and import `SharedPreferences`, the Drift SQLite database (`db.sqlite`), and custom wallpaper to `arc_launcher_backup.json` in `Downloads` (with app external storage fallback).
+> 4. **Package Rename & GitHub Actions APK Build:**
+>    - Configured `github` flavor with `applicationIdSuffix ".caffeinated"` (`com.omeda.arc.caffeinated`) and debug signing fallback in `android/app/build.gradle`.
+>    - Added `.github/workflows/build-apk.yml` to build and upload release APKs automatically on push to `main`.
+
+---
+
 # Arc Launcher
 
 <picture>

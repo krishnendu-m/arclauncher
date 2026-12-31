@@ -1,10 +1,15 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../flauncher_channel.dart';
+import '../providers/wallpaper_service.dart';
 import 'app_bar_focus_ring.dart';
+
+enum _RingKind { cpu, ram }
 
 /// Compact CPU and RAM circular ring gauges for the top bar.
 /// Polls every 2.5 seconds only while the launcher is resumed/visible.
@@ -22,6 +27,11 @@ class _SystemStatsRingsState extends State<SystemStatsRings>
   double _cpuPercent = 0.0;
   double _ramPercent = 0.0;
   bool _isCleaning = false;
+  bool _isLightBackground = false;
+  int _lastWallpaperRevision = -1;
+  String? _lastGradientUuid;
+  ImageStream? _imageStream;
+  ImageStreamListener? _imageListener;
 
   late final AnimationController _ramSpinController = AnimationController(
     vsync: this,
@@ -36,8 +46,15 @@ class _SystemStatsRingsState extends State<SystemStatsRings>
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _syncBackgroundContrast();
+  }
+
+  @override
   void dispose() {
     _stopPolling();
+    _clearImageListener();
     WidgetsBinding.instance.removeObserver(this);
     _ramSpinController.dispose();
     super.dispose();
@@ -49,6 +66,84 @@ class _SystemStatsRingsState extends State<SystemStatsRings>
       _startPolling();
     } else {
       _stopPolling();
+    }
+  }
+
+  void _clearImageListener() {
+    if (_imageStream != null && _imageListener != null) {
+      _imageStream!.removeListener(_imageListener!);
+    }
+    _imageStream = null;
+    _imageListener = null;
+  }
+
+  void _syncBackgroundContrast() {
+    final wallpaperService = context.watch<WallpaperService>();
+    final rev = wallpaperService.wallpaperRevision;
+    final gradUuid = wallpaperService.gradient.uuid;
+    if (rev == _lastWallpaperRevision && gradUuid == _lastGradientUuid) {
+      return;
+    }
+    _lastWallpaperRevision = rev;
+    _lastGradientUuid = gradUuid;
+
+    final imageProvider = wallpaperService.wallpaper;
+    if (imageProvider == null) {
+      _clearImageListener();
+      final colors = wallpaperService.gradient.gradient.colors;
+      double totalLum = 0.0;
+      for (final c in colors) {
+        totalLum += c.computeLuminance();
+      }
+      final avgLum = colors.isEmpty ? 0.0 : totalLum / colors.length;
+      final isLight = avgLum > 0.55;
+      if (_isLightBackground != isLight) {
+        setState(() => _isLightBackground = isLight);
+      }
+      return;
+    }
+
+    _clearImageListener();
+    final stream = imageProvider.resolve(ImageConfiguration.empty);
+    _imageStream = stream;
+    _imageListener = ImageStreamListener((ImageInfo info, bool _) async {
+      final isLight = await _sampleTopLeftIsLight(info.image);
+      if (mounted && _isLightBackground != isLight) {
+        setState(() => _isLightBackground = isLight);
+      }
+    }, onError: (_, __) {});
+    stream.addListener(_imageListener!);
+  }
+
+  Future<bool> _sampleTopLeftIsLight(ui.Image image) async {
+    try {
+      final byteData = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
+      if (byteData == null) return false;
+      final w = image.width;
+      final h = image.height;
+      final maxX = math.max(1, (w * 0.35).round());
+      final maxY = math.max(1, (h * 0.15).round());
+      final stepX = math.max(1, maxX ~/ 16);
+      final stepY = math.max(1, maxY ~/ 8);
+
+      double lumSum = 0.0;
+      int samples = 0;
+      for (int y = 0; y < maxY; y += stepY) {
+        for (int x = 0; x < maxX; x += stepX) {
+          final idx = (y * w + x) * 4;
+          if (idx + 2 < byteData.lengthInBytes) {
+            final r = byteData.getUint8(idx) / 255.0;
+            final g = byteData.getUint8(idx + 1) / 255.0;
+            final b = byteData.getUint8(idx + 2) / 255.0;
+            lumSum += 0.299 * r + 0.587 * g + 0.114 * b;
+            samples++;
+          }
+        }
+      }
+      if (samples == 0) return false;
+      return (lumSum / samples) > 0.55;
+    } catch (_) {
+      return false;
     }
   }
 
@@ -130,6 +225,9 @@ class _SystemStatsRingsState extends State<SystemStatsRings>
 
   @override
   Widget build(BuildContext context) {
+    final iconColor = _isLightBackground ? Colors.black : Colors.white;
+    final trackColor = _isLightBackground ? Colors.black26 : Colors.white24;
+
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -139,7 +237,9 @@ class _SystemStatsRingsState extends State<SystemStatsRings>
           child: _RingGauge(
             percent: _cpuPercent,
             color: _ringColor(_cpuPercent),
-            label: 'C',
+            trackColor: trackColor,
+            iconColor: iconColor,
+            kind: _RingKind.cpu,
           ),
         ),
         const SizedBox(width: 4),
@@ -162,7 +262,9 @@ class _SystemStatsRingsState extends State<SystemStatsRings>
             child: _RingGauge(
               percent: _ramPercent,
               color: _ringColor(_ramPercent),
-              label: 'R',
+              trackColor: trackColor,
+              iconColor: iconColor,
+              kind: _RingKind.ram,
             ),
           ),
         ),
@@ -174,12 +276,16 @@ class _SystemStatsRingsState extends State<SystemStatsRings>
 class _RingGauge extends StatelessWidget {
   final double percent;
   final Color color;
-  final String label;
+  final Color trackColor;
+  final Color iconColor;
+  final _RingKind kind;
 
   const _RingGauge({
     required this.percent,
     required this.color,
-    required this.label,
+    required this.trackColor,
+    required this.iconColor,
+    required this.kind,
   });
 
   @override
@@ -193,20 +299,9 @@ class _RingGauge extends StatelessWidget {
           painter: _RingGaugePainter(
             progress: (percent / 100.0).clamp(0.0, 1.0),
             color: color,
-          ),
-          child: Center(
-            child: Text(
-              label,
-              style: const TextStyle(
-                fontSize: 9,
-                fontWeight: FontWeight.w700,
-                color: Colors.white,
-                height: 1.0,
-                shadows: [
-                  Shadow(color: Colors.black54, blurRadius: 4, offset: Offset(0, 1)),
-                ],
-              ),
-            ),
+            trackColor: trackColor,
+            iconColor: iconColor,
+            kind: kind,
           ),
         ),
       ),
@@ -217,21 +312,27 @@ class _RingGauge extends StatelessWidget {
 class _RingGaugePainter extends CustomPainter {
   final double progress;
   final Color color;
+  final Color trackColor;
+  final Color iconColor;
+  final _RingKind kind;
 
   const _RingGaugePainter({
     required this.progress,
     required this.color,
+    required this.trackColor,
+    required this.iconColor,
+    required this.kind,
   });
 
   @override
   void paint(Canvas canvas, Size size) {
-    const strokeWidth = 2.5;
+    const strokeWidth = 2.4;
     final center = Offset(size.width / 2, size.height / 2);
     final radius = (math.min(size.width, size.height) - strokeWidth) / 2;
     final rect = Rect.fromCircle(center: center, radius: radius);
 
     final trackPaint = Paint()
-      ..color = Colors.white24
+      ..color = trackColor
       ..style = PaintingStyle.stroke
       ..strokeWidth = strokeWidth;
 
@@ -251,10 +352,56 @@ class _RingGaugePainter extends CustomPainter {
         progressPaint,
       );
     }
+
+    final iconPaint = Paint()
+      ..color = iconColor
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.15
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+
+    if (kind == _RingKind.cpu) {
+      _drawCpuWireframe(canvas, center, iconPaint);
+    } else {
+      _drawRamWireframe(canvas, center, iconPaint);
+    }
+  }
+
+  void _drawCpuWireframe(Canvas canvas, Offset c, Paint paint) {
+    // Outer chip square
+    final outer = Rect.fromCenter(center: c, width: 7.2, height: 7.2);
+    canvas.drawRRect(RRect.fromRectAndRadius(outer, const Radius.circular(1.0)), paint);
+    // Inner die square
+    final inner = Rect.fromCenter(center: c, width: 3.2, height: 3.2);
+    canvas.drawRect(inner, paint);
+    // Pins (2 per side)
+    for (final offset in const [-1.6, 1.6]) {
+      canvas.drawLine(Offset(c.dx + offset, outer.top), Offset(c.dx + offset, outer.top - 1.5), paint);
+      canvas.drawLine(Offset(c.dx + offset, outer.bottom), Offset(c.dx + offset, outer.bottom + 1.5), paint);
+      canvas.drawLine(Offset(outer.left, c.dy + offset), Offset(outer.left - 1.5, c.dy + offset), paint);
+      canvas.drawLine(Offset(outer.right, c.dy + offset), Offset(outer.right + 1.5, c.dy + offset), paint);
+    }
+  }
+
+  void _drawRamWireframe(Canvas canvas, Offset c, Paint paint) {
+    // Horizontal RAM module body
+    final body = Rect.fromCenter(center: c.translate(0, -0.5), width: 9.6, height: 5.4);
+    canvas.drawRRect(RRect.fromRectAndRadius(body, const Radius.circular(0.9)), paint);
+    // Two memory chips inside
+    canvas.drawRect(Rect.fromCenter(center: c.translate(-2.2, -0.5), width: 2.2, height: 2.4), paint);
+    canvas.drawRect(Rect.fromCenter(center: c.translate(2.2, -0.5), width: 2.2, height: 2.4), paint);
+    // Bottom edge connector pins
+    for (final dx in const [-3.2, -1.1, 1.1, 3.2]) {
+      canvas.drawLine(Offset(c.dx + dx, body.bottom), Offset(c.dx + dx, body.bottom + 1.6), paint);
+    }
   }
 
   @override
   bool shouldRepaint(covariant _RingGaugePainter oldDelegate) {
-    return oldDelegate.progress != progress || oldDelegate.color != color;
+    return oldDelegate.progress != progress ||
+        oldDelegate.color != color ||
+        oldDelegate.trackColor != trackColor ||
+        oldDelegate.iconColor != iconColor ||
+        oldDelegate.kind != kind;
   }
 }

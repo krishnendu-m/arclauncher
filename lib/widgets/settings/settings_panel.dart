@@ -18,6 +18,7 @@
 
 import 'package:arclauncher/widgets/side_panel_dialog.dart';
 import 'package:arclauncher/widgets/settings/applications_panel_page.dart';
+import 'package:arclauncher/widgets/settings/backup_restore_page.dart';
 import 'package:arclauncher/widgets/settings/launcher_sections_panel_page.dart';
 import 'package:arclauncher/widgets/settings/gradient_panel_page.dart';
 import 'package:arclauncher/widgets/settings/reddit_subreddits_panel_page.dart';
@@ -92,6 +93,8 @@ class _SettingsPanelState extends State<SettingsPanel> {
                       return _FastPageRoute(builder: (_) => SettingsPanelPage());
                     case GeneralSettingsPage.routeName:
                       return _FastPageRoute(builder: (_) => GeneralSettingsPage());
+                    case BackupRestorePage.routeName:
+                      return _FastPageRoute(builder: (_) => const BackupRestorePage());
                     case InterfaceSettingsPage.routeName:
                       return _FastPageRoute(builder: (_) => InterfaceSettingsPage());
                     case WallpaperPanelPage.routeName:
