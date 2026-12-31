@@ -296,6 +296,26 @@ class FLauncherChannel {
   /// Delete the cached Watch Next images so they are loaded from their providers again
   Future<void> clearWatchNextImageCache() async =>
       await _methodChannel.invokeMethod('clearWatchNextImageCache');
+
+  /// Returns live CPU and RAM usage stats from the Android host.
+  Future<Map<String, dynamic>> getSystemStats() async {
+    try {
+      final result = await _methodChannel.invokeMethod<Map<dynamic, dynamic>>('getSystemStats');
+      return result?.cast<String, dynamic>() ?? const {};
+    } catch (_) {
+      return const {};
+    }
+  }
+
+  /// Kills background non-whitelisted processes and returns freed RAM info.
+  Future<Map<String, dynamic>> cleanMemory() async {
+    try {
+      final result = await _methodChannel.invokeMethod<Map<dynamic, dynamic>>('cleanMemory');
+      return result?.cast<String, dynamic>() ?? const {};
+    } catch (_) {
+      return const {};
+    }
+  }
 }
 
 /// One wallpaper handed over by a Projectivy provider plugin.

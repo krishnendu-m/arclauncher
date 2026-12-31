@@ -9,6 +9,7 @@ import 'app_bar_focus_ring.dart';
 import 'daily_wifi_usage_widget.dart';
 import 'date_time_widget.dart';
 import 'network_widget.dart';
+import 'system_stats_rings.dart';
 
 class FocusAwareAppBar extends StatefulWidget implements PreferredSizeWidget
 {
@@ -129,6 +130,11 @@ class FocusAwareAppBarState extends State<FocusAwareAppBar>
                       ),
                     )
                   : const SizedBox.shrink(),
+              ),
+              // CPU & RAM circular ring gauges
+              const Padding(
+                padding: EdgeInsets.only(right: 8),
+                child: SystemStatsRings(),
               ),
               // WiFi usage widget
               Selector<SettingsService, bool>(

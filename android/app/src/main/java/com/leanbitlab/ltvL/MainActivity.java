@@ -145,6 +145,190 @@ public class MainActivity extends FlutterActivity {
     // must repaint the clock within a frame, not on the next minute tick.
     private BroadcastReceiver clockChangeReceiver;
 
+    private long prevTotalCpu = -1;
+    private long prevIdleCpu = -1;
+
+    private Map<String, Object> getSystemStats() {
+        Map<String, Object> stats = new HashMap<>();
+        double cpuPercent = readCpuUsagePercent();
+
+        android.app.ActivityManager am = (android.app.ActivityManager) getSystemService(Context.ACTIVITY_SERVICE);
+        android.app.ActivityManager.MemoryInfo mi = new android.app.ActivityManager.MemoryInfo();
+        double ramPercent = 0.0;
+        long usedMb = 0;
+        long totalMb = 0;
+        if (am != null) {
+            am.getMemoryInfo(mi);
+            totalMb = mi.totalMem / (1024L * 1024L);
+            long usedBytes = Math.max(0L, mi.totalMem - mi.availMem);
+            usedMb = usedBytes / (1024L * 1024L);
+            if (mi.totalMem > 0) {
+                ramPercent = (usedBytes * 100.0) / mi.totalMem;
+            }
+        }
+
+        stats.put("cpuPercent", cpuPercent);
+        stats.put("ramPercent", ramPercent);
+        stats.put("usedMb", usedMb);
+        stats.put("totalMb", totalMb);
+        return stats;
+    }
+
+    private double readCpuUsagePercent() {
+        try (java.io.BufferedReader reader = new java.io.BufferedReader(new java.io.FileReader("/proc/stat"))) {
+            String line = reader.readLine();
+            if (line != null && line.startsWith("cpu ")) {
+                String[] parts = line.trim().split("\\s+");
+                if (parts.length >= 5) {
+                    long user = Long.parseLong(parts[1]);
+                    long nice = Long.parseLong(parts[2]);
+                    long system = Long.parseLong(parts[3]);
+                    long idle = Long.parseLong(parts[4]);
+                    long iowait = parts.length > 5 ? Long.parseLong(parts[5]) : 0L;
+                    long irq = parts.length > 6 ? Long.parseLong(parts[6]) : 0L;
+                    long softirq = parts.length > 7 ? Long.parseLong(parts[7]) : 0L;
+                    long steal = parts.length > 8 ? Long.parseLong(parts[8]) : 0L;
+
+                    long idleAll = idle + iowait;
+                    long total = user + nice + system + idleAll + irq + softirq + steal;
+
+                    if (prevTotalCpu >= 0 && total > prevTotalCpu) {
+                        long totalDelta = total - prevTotalCpu;
+                        long idleDelta = Math.max(0L, idleAll - prevIdleCpu);
+                        prevTotalCpu = total;
+                        prevIdleCpu = idleAll;
+                        double usage = ((totalDelta - idleDelta) * 100.0) / totalDelta;
+                        return Math.max(0.0, Math.min(100.0, usage));
+                    }
+                    prevTotalCpu = total;
+                    prevIdleCpu = idleAll;
+                    return 0.0;
+                }
+            }
+        } catch (Throwable t) {
+            android.util.Log.w("MainActivity", "Unable to read /proc/stat: " + t.getMessage());
+        }
+        return -1.0;
+    }
+
+    private Map<String, Object> cleanMemory() {
+        android.app.ActivityManager am = (android.app.ActivityManager) getSystemService(Context.ACTIVITY_SERVICE);
+        android.app.ActivityManager.MemoryInfo miBefore = new android.app.ActivityManager.MemoryInfo();
+        if (am != null) {
+            am.getMemoryInfo(miBefore);
+        }
+
+        java.util.Set<String> whitelist = new java.util.HashSet<>();
+        whitelist.add(getPackageName());
+        whitelist.add("android");
+        whitelist.add("com.android.systemui");
+        whitelist.add("com.android.settings");
+        whitelist.add("com.android.tv.settings");
+        whitelist.add("com.google.android.gms");
+        whitelist.add("com.google.android.gsf");
+        whitelist.add("com.android.providers.tv");
+        whitelist.add("com.android.providers.settings");
+        whitelist.add("com.android.providers.media");
+
+        try {
+            android.view.inputmethod.InputMethodManager imm =
+                    (android.view.inputmethod.InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
+            if (imm != null) {
+                for (android.view.inputmethod.InputMethodInfo imi : imm.getEnabledInputMethodList()) {
+                    whitelist.add(imi.getPackageName());
+                }
+            }
+        } catch (Throwable ignored) {}
+
+        try {
+            android.view.accessibility.AccessibilityManager accMgr =
+                    (android.view.accessibility.AccessibilityManager) getSystemService(Context.ACCESSIBILITY_SERVICE);
+            if (accMgr != null) {
+                for (android.accessibilityservice.AccessibilityServiceInfo info :
+                        accMgr.getEnabledAccessibilityServiceList(android.accessibilityservice.AccessibilityServiceInfo.FEEDBACK_ALL_MASK)) {
+                    if (info.getResolveInfo() != null && info.getResolveInfo().serviceInfo != null) {
+                        whitelist.add(info.getResolveInfo().serviceInfo.packageName);
+                    }
+                }
+            }
+        } catch (Throwable ignored) {}
+
+        if (am != null) {
+            try {
+                List<android.app.ActivityManager.RunningAppProcessInfo> procs = am.getRunningAppProcesses();
+                if (procs != null) {
+                    for (android.app.ActivityManager.RunningAppProcessInfo proc : procs) {
+                        if (proc.importance <= android.app.ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
+                                && proc.pkgList != null) {
+                            for (String p : proc.pkgList) {
+                                whitelist.add(p);
+                            }
+                        }
+                    }
+                }
+            } catch (Throwable ignored) {}
+        }
+
+        boolean hasForceStopPerm = checkCallingOrSelfPermission("android.permission.FORCE_STOP_PACKAGES")
+                == PackageManager.PERMISSION_GRANTED;
+        if (!hasForceStopPerm) {
+            android.util.Log.i("MainActivity", "FORCE_STOP_PACKAGES not granted; falling back to killBackgroundProcesses + gc");
+        }
+
+        int stoppedCount = 0;
+        PackageManager pm = getPackageManager();
+        if (am != null && pm != null) {
+            List<ApplicationInfo> apps = pm.getInstalledApplications(0);
+            for (ApplicationInfo appInfo : apps) {
+                String pkg = appInfo.packageName;
+                boolean isSystem = (appInfo.flags & ApplicationInfo.FLAG_SYSTEM) != 0
+                        || (appInfo.flags & ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0;
+                if (isSystem || whitelist.contains(pkg)) {
+                    continue;
+                }
+                try {
+                    am.killBackgroundProcesses(pkg);
+                    if (hasForceStopPerm) {
+                        try {
+                            java.lang.reflect.Method m = am.getClass().getMethod("forceStopPackage", String.class);
+                            m.invoke(am, pkg);
+                        } catch (Throwable ignored) {}
+                    }
+                    stoppedCount++;
+                } catch (Throwable t) {
+                    android.util.Log.w("MainActivity", "Failed to kill " + pkg + ": " + t.getMessage());
+                }
+            }
+        }
+
+        System.gc();
+
+        android.app.ActivityManager.MemoryInfo miAfter = new android.app.ActivityManager.MemoryInfo();
+        long freedMb = 0;
+        long usedMb = 0;
+        long totalMb = 0;
+        double ramPercent = 0.0;
+        if (am != null) {
+            am.getMemoryInfo(miAfter);
+            long freedBytes = Math.max(0L, miAfter.availMem - miBefore.availMem);
+            freedMb = freedBytes / (1024L * 1024L);
+            totalMb = miAfter.totalMem / (1024L * 1024L);
+            long usedBytes = Math.max(0L, miAfter.totalMem - miAfter.availMem);
+            usedMb = usedBytes / (1024L * 1024L);
+            if (miAfter.totalMem > 0) {
+                ramPercent = (usedBytes * 100.0) / miAfter.totalMem;
+            }
+        }
+
+        Map<String, Object> res = new HashMap<>();
+        res.put("freedMb", freedMb);
+        res.put("stoppedCount", stoppedCount);
+        res.put("usedMb", usedMb);
+        res.put("totalMb", totalMb);
+        res.put("ramPercent", ramPercent);
+        return res;
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -262,6 +446,18 @@ public class MainActivity extends FlutterActivity {
                     result.success(null);
                 }
                 case "checkWriteSettingsPermission" -> result.success(checkWriteSettingsPermission());
+                case "getSystemStats" -> {
+                    imageExecutor.execute(() -> {
+                        Map<String, Object> stats = getSystemStats();
+                        mainHandler.post(() -> result.success(stats));
+                    });
+                }
+                case "cleanMemory" -> {
+                    imageExecutor.execute(() -> {
+                        Map<String, Object> res = cleanMemory();
+                        mainHandler.post(() -> result.success(res));
+                    });
+                }
                 case "requestWriteSettingsPermission" -> {
                     requestWriteSettingsPermission();
                     result.success(null);
