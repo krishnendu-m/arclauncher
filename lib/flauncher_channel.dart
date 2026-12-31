@@ -336,6 +336,11 @@ class FLauncherChannel {
       return {'ok': false, 'error': e.toString()};
     }
   }
+
+  /// Restarts the launcher process so restored settings and database take effect.
+  Future<void> restartLauncher() async {
+    await _methodChannel.invokeMethod('restartLauncher');
+  }
 }
 
 /// One wallpaper handed over by a Projectivy provider plugin.

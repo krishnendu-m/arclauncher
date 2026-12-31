@@ -84,6 +84,14 @@ class _BackupRestorePageState extends State<BackupRestorePage> {
                 ),
                 onPressed: _importBackup,
               ),
+              FocusableSettingsTile(
+                leading: const Icon(Icons.restart_alt),
+                title: Text(
+                  'Restart Arc Launcher',
+                  style: Theme.of(context).textTheme.bodyMedium,
+                ),
+                onPressed: () => _channel.restartLauncher(),
+              ),
               const SizedBox(height: 12),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 8),

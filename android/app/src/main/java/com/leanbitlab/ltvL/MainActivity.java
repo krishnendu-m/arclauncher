@@ -677,6 +677,17 @@ public class MainActivity extends FlutterActivity {
                         mainHandler.post(() -> result.success(res));
                     });
                 }
+                case "restartLauncher" -> {
+                    result.success(true);
+                    mainHandler.postDelayed(() -> {
+                        Intent launch = getPackageManager().getLaunchIntentForPackage(getPackageName());
+                        if (launch != null) {
+                            launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+                            startActivity(launch);
+                        }
+                        android.os.Process.killProcess(android.os.Process.myPid());
+                    }, 150);
+                }
                 case "requestWriteSettingsPermission" -> {
                     requestWriteSettingsPermission();
                     result.success(null);

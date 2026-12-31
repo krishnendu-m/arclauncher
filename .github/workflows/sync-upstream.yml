@@ -1,0 +1,69 @@
+name: Sync Upstream
+
+on:
+  schedule:
+    # Run daily at 03:00 UTC
+    - cron: "0 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  issues: write
+  actions: write
+
+jobs:
+  sync-upstream:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout fork
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Fetch and merge upstream
+        id: sync
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git remote add upstream https://github.com/meddouribadis/arclauncher.git
+          git fetch upstream main
+
+          NEW_COMMITS=$(git rev-list HEAD..upstream/main --count)
+          if [ "$NEW_COMMITS" -eq 0 ]; then
+            echo "Already up to date with upstream/main."
+            echo "synced=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          echo "Found $NEW_COMMITS new commit(s) on upstream/main. Merging..."
+          if git merge --no-edit upstream/main; then
+            git push origin main
+            echo "synced=true" >> "$GITHUB_OUTPUT"
+          else
+            CONFLICTS=$(git diff --name-only --diff-filter=U || true)
+            git merge --abort || true
+            echo "Merge conflict detected in:"
+            echo "$CONFLICTS"
+
+            gh issue create \
+              --title "Upstream sync conflict ($(date -u +%Y-%m-%d))" \
+              --body "Automatic merge from \`meddouribadis/arclauncher\` (\`main\`) encountered conflicts and was aborted cleanly.
+
+          **Conflicting files:**
+          \`\`\`
+          $CONFLICTS
+          \`\`\`
+
+          Run \`git fetch upstream && git merge upstream/main\` locally to resolve and push." || true
+
+            exit 1
+          fi
+
+      - name: Trigger APK build workflow
+        if: steps.sync.outputs.synced == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run build-apk.yml --ref main
