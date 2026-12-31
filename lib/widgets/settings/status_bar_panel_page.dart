@@ -77,6 +77,18 @@ class StatusBarPanelPage extends StatelessWidget {
                   title: Text(localizations.networkIndicator),
                   secondary: Icon(Icons.signal_wifi_4_bar)
                 ),
+                RoundedSwitchListTile(
+                  value: settingsService.showCpuRingInStatusBar,
+                  onChanged: (value) => settingsService.setShowCpuRingInStatusBar(value),
+                  title: Text('CPU Usage Ring', style: Theme.of(context).textTheme.bodyMedium),
+                  secondary: const Icon(Icons.memory_outlined),
+                ),
+                RoundedSwitchListTile(
+                  value: settingsService.showRamRingInStatusBar,
+                  onChanged: (value) => settingsService.setShowRamRingInStatusBar(value),
+                  title: Text('RAM Usage Ring', style: Theme.of(context).textTheme.bodyMedium),
+                  secondary: const Icon(Icons.sd_storage_outlined),
+                ),
               ],
             ),
           ),

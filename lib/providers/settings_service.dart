@@ -40,6 +40,8 @@ const _timeFormat = "time_format";
 const _wifiUsagePeriod = "wifi_usage_period";
 const _showWifiWidgetInStatusBar = "show_wifi_widget_in_status_bar";
 const String _showNetworkIndicatorInStatusBar = "show_network_indicator_in_status_bar";
+const String _showCpuRingInStatusBar = "show_cpu_ring_in_status_bar";
+const String _showRamRingInStatusBar = "show_ram_ring_in_status_bar";
 const String _accentColor = "accent_color";
 const String _screensaverClockStyle = "screensaver_clock_style";
 const String _dockBackdropFilterDisabled = "dock_backdrop_filter_disabled";
@@ -126,6 +128,10 @@ class SettingsService extends ChangeNotifier {
   bool get showWifiWidgetInStatusBar => _sharedPreferences.getBool(_showWifiWidgetInStatusBar) ?? false;
 
   bool get showNetworkIndicatorInStatusBar => _sharedPreferences.getBool(_showNetworkIndicatorInStatusBar) ?? true;
+
+  bool get showCpuRingInStatusBar => _sharedPreferences.getBool(_showCpuRingInStatusBar) ?? true;
+
+  bool get showRamRingInStatusBar => _sharedPreferences.getBool(_showRamRingInStatusBar) ?? true;
 
   String get accentColorHex => _sharedPreferences.getString(_accentColor) ?? ACCENT_COLOR_WHITE;
 
@@ -247,6 +253,14 @@ class SettingsService extends ChangeNotifier {
 
   Future<void> setShowNetworkIndicatorInStatusBar(bool show) async {
     return set(_showNetworkIndicatorInStatusBar, show);
+  }
+
+  Future<void> setShowCpuRingInStatusBar(bool show) async {
+    return set(_showCpuRingInStatusBar, show);
+  }
+
+  Future<void> setShowRamRingInStatusBar(bool show) async {
+    return set(_showRamRingInStatusBar, show);
   }
 
   Future<void> setAccentColor(String colorHex) async {

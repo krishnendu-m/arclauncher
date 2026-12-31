@@ -14,7 +14,14 @@ enum _RingKind { cpu, ram }
 /// Compact CPU and RAM circular ring gauges for the top bar.
 /// Polls every 2.5 seconds only while the launcher is resumed/visible.
 class SystemStatsRings extends StatefulWidget {
-  const SystemStatsRings({super.key});
+  final bool showCpu;
+  final bool showRam;
+
+  const SystemStatsRings({
+    super.key,
+    this.showCpu = true,
+    this.showRam = true,
+  });
 
   @override
   State<SystemStatsRings> createState() => _SystemStatsRingsState();
@@ -231,43 +238,45 @@ class _SystemStatsRingsState extends State<SystemStatsRings>
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        AppBarFocusRing(
-          onPressed: _fetchStats,
-          semanticLabel: 'CPU usage ${_cpuPercent.round()}%',
-          child: _RingGauge(
-            percent: _cpuPercent,
-            color: _ringColor(_cpuPercent),
-            trackColor: trackColor,
-            iconColor: iconColor,
-            kind: _RingKind.cpu,
-          ),
-        ),
-        const SizedBox(width: 4),
-        AppBarFocusRing(
-          onPressed: _onRamPressed,
-          semanticLabel: 'RAM usage ${_ramPercent.round()}%, press to clean memory',
-          child: AnimatedBuilder(
-            animation: _ramSpinController,
-            builder: (context, child) {
-              final t = _ramSpinController.value;
-              final pulse = 1.0 + 0.14 * math.sin(t * math.pi);
-              return Transform.scale(
-                scale: pulse,
-                child: Transform.rotate(
-                  angle: t * 2.0 * math.pi,
-                  child: child,
-                ),
-              );
-            },
+        if (widget.showCpu)
+          AppBarFocusRing(
+            onPressed: _fetchStats,
+            semanticLabel: 'CPU usage ${_cpuPercent.round()}%',
             child: _RingGauge(
-              percent: _ramPercent,
-              color: _ringColor(_ramPercent),
+              percent: _cpuPercent,
+              color: _ringColor(_cpuPercent),
               trackColor: trackColor,
               iconColor: iconColor,
-              kind: _RingKind.ram,
+              kind: _RingKind.cpu,
             ),
           ),
-        ),
+        if (widget.showCpu && widget.showRam) const SizedBox(width: 4),
+        if (widget.showRam)
+          AppBarFocusRing(
+            onPressed: _onRamPressed,
+            semanticLabel: 'RAM usage ${_ramPercent.round()}%, press to clean memory',
+            child: AnimatedBuilder(
+              animation: _ramSpinController,
+              builder: (context, child) {
+                final t = _ramSpinController.value;
+                final pulse = 1.0 + 0.14 * math.sin(t * math.pi);
+                return Transform.scale(
+                  scale: pulse,
+                  child: Transform.rotate(
+                    angle: t * 2.0 * math.pi,
+                    child: child,
+                  ),
+                );
+              },
+              child: _RingGauge(
+                percent: _ramPercent,
+                color: _ringColor(_ramPercent),
+                trackColor: trackColor,
+                iconColor: iconColor,
+                kind: _RingKind.ram,
+              ),
+            ),
+          ),
       ],
     );
   }

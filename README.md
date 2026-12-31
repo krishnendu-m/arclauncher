@@ -1,240 +1,97 @@
-# Arc Launcher (Caffeinated Fork)
+<div align="center">
 
-> **Fork (`krishnendu-m/arclauncher`) — Package ID: `com.omeda.arc.caffeinated`**
->
-> Customizations added on top of upstream [meddouribadis/arclauncher](https://github.com/meddouribadis/arclauncher):
->
-> 1. **Top-Bar CPU & RAM Ring Gauges (`lib/widgets/system_stats_rings.dart`):**
->    - Two compact `22×22` circular `Canvas` progress rings positioned right next to the Wi-Fi icon in `FocusAwareAppBar`.
->    - Color-coded rings (`<60%` green, `60–85%` amber, `>85%` red) with wireframe CPU microchip and RAM stick icons that dynamically switch between white and black based on the top-left wallpaper/gradient luminance.
->    - Reads live CPU delta from `/proc/stat` and RAM usage from `ActivityManager.MemoryInfo` every 2.5s only while the launcher is resumed (`onPause` stops polling).
->    - Full D-pad focus highlight (`AppBarFocusRing`) and remote navigation support.
-> 2. **One-Click RAM Cleaner:**
->    - Clicking/pressing Enter on the RAM ring animates a brief pulse + spin, calls `ActivityManager.killBackgroundProcesses` (plus `forceStopPackage` when `FORCE_STOP_PACKAGES` is granted, falling back gracefully otherwise) on non-whitelisted background user apps, and displays a floating `SnackBar` with the MB freed.
->    - Strict whitelist protects the launcher itself, `android`, `com.android.systemui`, `com.android.settings`, `com.android.tv.settings`, `com.google.android.gms`, `com.google.android.gsf`, TV/settings/media providers, active IMEs, enabled accessibility services, and foreground apps.
-> 3. **In-App Backup & Restore UI (`lib/widgets/settings/backup_restore_page.dart`):**
->    - Added **Backup & Restore** directly in the main Settings menu (`SettingsPanelPage`) to export and import `SharedPreferences`, the Drift SQLite database (`db.sqlite`), and custom wallpaper to `arc_launcher_backup.json` in `Downloads` (with app external storage fallback).
-> 4. **Package Rename & GitHub Actions APK Build:**
->    - Configured `github` flavor with `applicationIdSuffix ".caffeinated"` (`com.omeda.arc.caffeinated`) and debug signing fallback in `android/app/build.gradle`.
->    - Added `.github/workflows/build-apk.yml` to build and upload release APKs automatically on push to `main`.
+<img alt="Arc Launcher Preview" src="docs/images/home.webp" width="100%" />
+
+# Arc Launcher — Caffeinated Edition
+
+**A performance-tuned, telemetry-free Android TV launcher fork with live CPU & RAM ring gauges, one-click memory cleaning, and built-in Backup & Restore.**
+
+[![Build Release APK](https://github.com/krishnendu-m/arclauncher/actions/workflows/build-apk.yml/badge.svg)](https://github.com/krishnendu-m/arclauncher/actions/workflows/build-apk.yml)
+[![Package ID](https://img.shields.io/badge/Package-com.omeda.arc.caffeinated-7C4DFF?style=flat-square)](https://github.com/krishnendu-m/arclauncher)
+[![Flutter](https://img.shields.io/badge/Flutter-3.41.9-02569B?style=flat-square&logo=flutter&logoColor=white)](https://flutter.dev)
+[![Platform](https://img.shields.io/badge/Platform-Android%20TV%20%2F%20Fire%20TV-3DDC84?style=flat-square&logo=android&logoColor=white)](https://www.android.com/tv/)
+[![Upstream](https://img.shields.io/badge/Upstream-meddouribadis%2Farclauncher-181717?style=flat-square&logo=github)](https://github.com/meddouribadis/arclauncher)
+
+</div>
 
 ---
 
-# Arc Launcher
+## What Makes Caffeinated Different
 
-<picture>
-  <img alt="Arc Launcher Preview" src="docs/images/home.webp">
-</picture>
+Built on top of [meddouribadis/arclauncher](https://github.com/meddouribadis/arclauncher), this fork (`com.omeda.arc.caffeinated`) is tailored for low-RAM Android TV hardware:
 
-[![Version](https://img.shields.io/github/v/release/meddouribadis/arclauncher?style=for-the-badge&color=7C4DFF&label=Version)](https://github.com/meddouribadis/arclauncher/releases/latest) [![Downloads](https://img.shields.io/github/downloads/meddouribadis/arclauncher/total?style=for-the-badge&color=7C4DFF&label=Downloads)](https://github.com/meddouribadis/arclauncher/releases) [![Stars](https://img.shields.io/github/stars/meddouribadis/arclauncher?style=for-the-badge&color=7C4DFF)](https://github.com/meddouribadis/arclauncher/stargazers) [![Sponsor](https://img.shields.io/badge/Sponsor-GitHub-ea4aaa?style=for-the-badge&logo=githubsponsors&logoColor=white)](https://github.com/sponsors/meddouribadis) [![Ko-fi](https://img.shields.io/badge/Support-Ko--fi-FF5E5B?style=for-the-badge&logo=ko-fi&logoColor=white)](https://ko-fi.com/omeda)
-
-**Arc Launcher** is an open-source launcher for Android TV, built as a fork of [LTvLauncher](https://github.com/LeanBitLab/LtvLauncher) (originally [FLauncher](https://gitlab.com/flauncher/flauncher)).
-
-It adds a modern grid layout, customizable video and slideshow wallpapers, OLED screensaver protection, and remote-friendly navigation.
-
-[![Get it on Google Play](https://img.shields.io/badge/Get_it_on-Google_Play-414141?style=for-the-badge&logo=googleplay&logoColor=white)](https://play.google.com/store/apps/details?id=com.omeda.arc) [![Get it on GitHub](https://img.shields.io/badge/Get_it_on-GitHub-181717?style=for-the-badge&logo=github&logoColor=white)](https://github.com/meddouribadis/arclauncher/releases/latest) [![Downloader Code](https://img.shields.io/badge/Downloader_Code-6330120-FF6600?style=for-the-badge&logo=android&logoColor=white)](https://go.aftvnews.com/6330120)
-
-## Installation
-
-Arc Launcher is available on the Google Play Store as well as via direct APK downloads:
-
-- **Google Play Store** — Install directly on your Android TV or Google TV from [Google Play](https://play.google.com/store/apps/details?id=com.omeda.arc).
-- **GitHub Releases** — Download the latest APK release from [GitHub Releases](https://github.com/meddouribadis/arclauncher/releases/latest).
-- **Downloader App (Fire TV & Android TV)** — Enter quick code **`6330120`** in the [Downloader app](https://go.aftvnews.com/6330120) to download and install directly on your TV.
-
-### Beta Testing
-
-If you'd like early access to new features and want to help test upcoming releases:
-
-1. Join the **[Arc Launcher Beta on Google Groups](https://groups.google.com/g/arc-launcher-beta/)** with your Google Play email.
-2. Enroll in the testing program via the **[Google Play testing link](https://play.google.com/apps/testing/com.omeda.arc)**.
-
-## Features
-
-### Interface & Navigation
-- **Grid Layout** - Clean smart TV app grid with configurable row and column sizing.
-- **Watch Next** - Continue watching shows directly from a top-row carousel.
-- **Remote Navigation** - High-visibility double-border focus indicators with smooth D-pad navigation.
-- **Custom Categories** - Group apps into favorites or custom sections; reorder categories with Left/Right keys.
-- **Quick Status Bar** - Displays time, daily data usage, and a shortcut to system Wi-Fi settings.
-- **Auto-Hide Status Bar** - Hides the status bar when scrolling into the app grid to maximize screen space.
-- **Accent Colors** - Personalize the UI with multiple color presets.
-- **Multilingual** - Available in English, Spanish, Turkish, Vietnamese, and Simplified Chinese.
-
-### Wallpapers & Screensavers
-- **Video Wallpapers** - Set animated video files (MP4/WebM) as the home screen background.
-- **Slideshows** - Rotate wallpapers from custom subreddits or Unsplash categories with configurable intervals.
-- **OLED Protection** - Pitch-black theme option and screensaver with position-shifting clock to prevent burn-in.
-- **Dynamic Wallpapers** - Automatically switch wallpapers or enable dark mode based on the time of day.
-
-### System & Tools
-- **No Ads & No Tracking** - Completely open source with zero sponsored content or ads.
-- **In-App Updater** - Check for new releases and read changelogs directly inside the app.
-- **Sideloaded App Support** - Displays and launches non-TV Android apps without extra workarounds.
-- **Brightness Scheduler (Experimental)** - Automatically adjust brightness based on time (requires ADB `WRITE_SETTINGS` permission).
+| Feature | Details |
+| :--- | :--- |
+| **Live CPU & RAM Ring Gauges** | Two compact `22×22` custom `Canvas` progress rings next to the status bar Wi-Fi icon, color-coded (`<60%` green, `60–85%` amber, `>85%` red). Polls every `2.5s` only while resumed and pauses on `onPause`. |
+| **Adaptive Wireframe Icons** | Custom 1-stroke CPU microchip and RAM module icons that sample the top-left wallpaper/gradient luminance and switch automatically between **white** and **black** for crisp contrast. |
+| **One-Click RAM Cleaner** | Clicking or pressing Enter on the RAM ring triggers a pulse/spin animation, runs `killBackgroundProcesses` (plus `forceStopPackage` when privileged permission is granted) on non-whitelisted user apps, and shows freed MB in a floating `SnackBar`. |
+| **Status Bar Ring Toggles** | Independent toggles in **Settings → Status Bar** for **CPU Usage Ring** and **RAM Usage Ring**. Toggling either off removes it cleanly and reclaims spacing. |
+| **In-App Backup & Restore** | **Settings → Backup & Restore** exports and imports `SharedPreferences`, the Drift SQLite database (`db.sqlite`), and custom wallpaper to `arc_launcher_backup.json` in `Downloads`. |
+| **Zero Heavy Dependencies** | Drawn with native Flutter `CustomPainter`—no third-party charting libraries added. |
+| **GitHub Actions CI Builds** | Automated release APK builds via [`.github/workflows/build-apk.yml`](.github/workflows/build-apk.yml) (`arm64-v8a`, `armeabi-v7a`, universal). |
 
 > [!NOTE]
-> Because Android's `WallpaperManager` is not available on some Android TV devices, Arc Launcher manages its own wallpapers. Changing the wallpaper requires a file explorer installed on the device.
-
-> [!TIP]
-> **Video Wallpaper Performance:** Video wallpapers are loaded into memory for smooth playback. Use compressed clips (ideally under 10MB) on lower-powered TV sticks. If you experience UI stutter, disable the backdrop blur filter in settings.
-
-## Screenshots
-
-<table>
-  <tr>
-    <td align="center">Settings panel</td>
-    <td align="center">Accent colors</td>
-    <td align="center">Multiple wallpapers</td>
-  </tr>
-  <tr>
-    <td><img src="docs/images/screen_settings1.png" width="100%" alt="Settings screen 1"/></td>
-    <td><img src="docs/images/screen_settings2.png" width="100%" alt="Settings screen 2"/></td>
-    <td><img src="docs/images/screen_settings3.png" width="100%" alt="Settings screen 3"/></td>
-  </tr>
-  <tr>
-    <td align="center">Backdrop blur</td>
-    <td align="center">Without blur</td>
-    <td align="center">Custom banner</td>
-  </tr>
-  <tr>
-    <td><img src="docs/images/screen_settings4.png" width="100%" alt="Settings screen 4"/></td>
-    <td><img src="docs/images/screen_settings5.png" width="100%" alt="Settings screen 5"/></td>
-    <td><img src="docs/images/screen_settings6.png" width="100%" alt="Settings screen 6"/></td>
-  </tr>
-  <tr>
-    <td align="center">Home</td>
-    <td align="center">Wallpaper Options</td>
-    <td align="center">Watch Next</td>
-  </tr>
-  <tr>
-    <td><img src="docs/images/home2.png" width="100%" alt="Another home page"/></td>
-    <td><img src="docs/images/wallpapers_options.png" width="100%" alt="Different wallpaper options"/></td>
-    <td><img src="docs/images/watch_next.png" width="100%" alt="Watch next section"/></td>
-  </tr>
-</table>
-
-## Set Arc Launcher as default launcher
-
-### Method 1: Remap the Home button
-
-This is the "safer" and easiest way. Use [Button Mapper](https://play.google.com/store/apps/details?id=flar2.homebutton) to remap the Home button of the remote to launch Arc Launcher.
-
-### Method 2: Set Arc as the home activity over ADB
-
-This is the recommended way to make Arc Launcher your actual home screen. It is a single command, it leaves the
-stock launcher untouched, and it can be undone just as easily.
-
-```shell
-$ adb shell cmd package set-home-activity com.omeda.arc/.MainActivity
-```
-
-This assigns Arc to the system `HOME` role, so the Home button on the remote goes straight to Arc. Nothing gets
-disabled, which means nothing needs to be re-enabled if you change your mind.
-
-To check which launcher is currently set as home:
-
-```shell
-$ adb shell cmd package resolve-activity -c android.intent.category.HOME -a android.intent.action.MAIN
-```
-
-To go back to the stock launcher, point the home activity at it instead. List the launchers installed on the
-box and copy the one you want back straight from the output:
-
-```shell
-$ adb shell cmd package query-activities -c android.intent.category.HOME -a android.intent.action.MAIN
-```
-
-```shell
-$ adb shell cmd package set-home-activity <package>/<activity>
-```
-
-> [!NOTE]
-> `set-home-activity` requires Android 8.1 or newer, and what it accepts differs by version. On Android 10 and
-> above it assigns the `HOME` role through `RoleManager` and the package name alone is enough. On Android 8.1 to
-> 9 it sets a preferred activity directly and needs the full `<package>/<activity>` form. On older systems, use
-> Method 1 or the fallback below.
-
-> [!TIP]
-> On Android 15 and newer you can also clear the assignment entirely with
-> `adb shell cmd package clear-package-preferred-activities`, which makes the system ask again on the next
-> Home press.
-
-### Method 3: GUI tools (no command line)
-
-#### TV Box Tools (Android TV / Google TV)
-
-TV Box Tools sets Arc Launcher as the home activity without typing ADB commands manually. Pick Arc
-Launcher in the tool, and it installs the latest release and sets it as the default launcher. It runs on
-Windows, macOS, Linux, Android phones, or directly in a TV browser:
-
-- [Google Play](https://play.google.com/store/apps/details?id=com.tv.launcher.manager.adb.tvboxtools)
-- [tvboxtools.com](https://tvboxtools.com)
-
-#### Launcher Manager (Amazon Fire TV Stick / Fire OS)
-
-On Amazon Fire TV devices, standard Android launcher switching commands are restricted by Fire OS.
-Use **Launcher Manager (FireOS)** (available on [XDA Developers](https://xdaforums.com/t/app-firetv-noroot-launcher-manager-change-launcher-without-root.4176349/))
-to set Arc Launcher as your default home screen and override the stock Fire TV launcher.
-
-> [!NOTE]
-> Third-party tools are not affiliated with or endorsed by this project. Review device permissions and wireless debugging access before running external management utilities.
-
-### Fallback: Disable the default launcher
-
-Use this only if Methods 2 and 3 do not work on your device. It is more invasive: it disables the stock
-launcher, and it is the cause of the "YouTube" remote button issue described below.
-
-> [!WARNING]
-> **Disclaimer:** You are doing this at your own risk, and you'll be responsible in any case of malfunction on your device. The following commands have been tested on Chromecast with Google TV only and may differ on other devices.
-
-Once the default launcher is disabled, press the Home button on the remote, and you'll be prompted by the system to choose which app to set as default.
-
-#### Disable default launcher
-
-```shell
-# Disable com.google.android.apps.tv.launcherx which is the default launcher on CCwGTV
-$ adb shell pm disable-user --user 0 com.google.android.apps.tv.launcherx
-# com.google.android.tungsten.setupwraith will then be used as a 'fallback' and will automatically
-# re-enable the default launcher, so disable it as well
-$ adb shell pm disable-user --user 0 com.google.android.tungsten.setupwraith
-```
-
-#### Re-enable default launcher
-
-```shell
-$ adb shell pm enable com.google.android.apps.tv.launcherx
-$ adb shell pm enable com.google.android.tungsten.setupwraith
-```
-
-#### Known issues
-
-On Chromecast with Google TV (maybe others), the "YouTube" remote button will stop working if the default launcher is disabled. As a workaround, you can use [Button Mapper](https://play.google.com/store/apps/details?id=flar2.homebutton) to remap it correctly.
-
-## Contributing
-
-Contributions are welcome! Please check our [Contributing Guidelines](CONTRIBUTING.md) to get started and learn about our commit conventions and Pull Request process.
-
-## Sponsor & Support
-
-If you enjoy using Arc Launcher and would like to support its ongoing development, consider sponsoring or buying a coffee! Your support helps keep the project active and maintained.
-
-[![Sponsor](https://img.shields.io/badge/Sponsor-GitHub-ea4aaa?style=for-the-badge&logo=githubsponsors&logoColor=white)](https://github.com/sponsors/meddouribadis) [![Ko-fi](https://img.shields.io/badge/Support-Ko--fi-FF5E5B?style=for-the-badge&logo=ko-fi&logoColor=white)](https://ko-fi.com/omeda)
-
-- **GitHub Sponsors**: [github.com/sponsors/meddouribadis](https://github.com/sponsors/meddouribadis)
-- **Ko-fi**: [ko-fi.com/omeda](https://ko-fi.com/omeda)
-
-## Credits and contributors
-
-<a href="https://github.com/meddouribadis/arclauncher/graphs/contributors">
-  <img src="https://contrib.rocks/image?repo=meddouribadis/arclauncher" alt="Contributors" />
-</a>
-
-### Original Projects
-
-- **[FLauncher](https://gitlab.com/flauncher/flauncher)** by [etienn01](https://github.com/etienn01) - The original project
-- **[FLauncher (Fork)](https://github.com/osrosal/flauncher)** by [osrosal](https://github.com/osrosal) - Community fork with additional features
-- **[LTvLauncher](https://github.com/LeanBitLab/LtvLauncher)** by [LeanBitLab](https://github.com/LeanBitLab) - The base for this fork
-- **[Arc Launcher](https://github.com/meddouribadis/arclauncher)** by [meddouribadis](https://github.com/meddouribadis)
+> **Strict Cleaner Whitelist:** The memory cleaner never touches the launcher itself, `android`, `com.android.systemui`, `com.android.settings`, `com.android.tv.settings`, `com.google.android.gms`, `com.google.android.gsf`, TV/settings/media providers, active IMEs, enabled accessibility services, or foreground apps.
 
 ---
+
+## Core Arc Launcher Features
+
+- **Grid & Categories** — Configurable TV app grid, custom sections, Watch Next carousel, and smooth D-pad focus rings.
+- **Wallpapers & OLED Protection** — Static, time-based, Reddit/Unsplash/Openverse slideshows, video wallpapers, and burn-in-safe clock screensaver.
+- **Zero Ads & Sideload Support** — Displays both Leanback TV and sideloaded mobile apps cleanly.
+
+---
+
+## Installation & Setup
+
+### 1. Download & Sideload APK
+
+Grab the latest **`arc-launcher-release-apk`** artifact from [GitHub Actions](https://github.com/krishnendu-m/arclauncher/actions/workflows/build-apk.yml) (pick `app-armeabi-v7a-github-release.apk` for 32-bit TVs or `app-arm64-v8a-github-release.apk` for 64-bit devices):
+
+```shell
+adb install -r app-armeabi-v7a-github-release.apk
+```
+
+### 2. Grant Optional Permissions via ADB
+
+For system-wide CPU readings on Android 8.0+ (where SELinux restricts `/proc/stat`) and saving backups to `/sdcard/Download/`:
+
+```shell
+adb shell pm grant com.omeda.arc.caffeinated android.permission.DUMP
+adb shell pm grant com.omeda.arc.caffeinated android.permission.READ_EXTERNAL_STORAGE
+adb shell pm grant com.omeda.arc.caffeinated android.permission.WRITE_EXTERNAL_STORAGE
+```
+
+*(If `DUMP` is not granted, the CPU ring gracefully falls back to launcher process CPU usage.)*
+
+### 3. Set as Default Home Launcher
+
+```shell
+# Android 8.1 – 9:
+adb shell cmd package set-home-activity com.omeda.arc.caffeinated/com.omeda.arc.MainActivity
+
+# Android 10+:
+adb shell cmd package set-home-activity com.omeda.arc.caffeinated
+```
+
+---
+
+## Building from Source
+
+Requires **Flutter `3.41.9`** and **Java 17**:
+
+```shell
+flutter pub get
+flutter test
+flutter build apk --release --flavor github
+```
+
+Output APKs are generated in `build/app/outputs/flutter-apk/`.
+
+---
+
+## License
+
+Licensed under the **GNU General Public License v3.0** — see [LICENSE](LICENSE) for details.
+Built as a fork of [meddouribadis/arclauncher](https://github.com/meddouribadis/arclauncher) (originally [LTvLauncher](https://github.com/LeanBitLab/LtvLauncher) / [FLauncher](https://gitlab.com/flauncher/flauncher)).

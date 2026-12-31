@@ -131,10 +131,21 @@ class FocusAwareAppBarState extends State<FocusAwareAppBar>
                     )
                   : const SizedBox.shrink(),
               ),
-              // CPU & RAM circular ring gauges
-              const Padding(
-                padding: EdgeInsets.only(right: 8),
-                child: SystemStatsRings(),
+              // CPU & RAM circular ring gauges (conditionally shown)
+              Selector<SettingsService, ({bool showCpu, bool showRam})>(
+                selector: (_, settings) => (
+                  showCpu: settings.showCpuRingInStatusBar,
+                  showRam: settings.showRamRingInStatusBar,
+                ),
+                builder: (context, rings, _) => (rings.showCpu || rings.showRam)
+                    ? Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: SystemStatsRings(
+                          showCpu: rings.showCpu,
+                          showRam: rings.showRam,
+                        ),
+                      )
+                    : const SizedBox.shrink(),
               ),
               // WiFi usage widget
               Selector<SettingsService, bool>(
