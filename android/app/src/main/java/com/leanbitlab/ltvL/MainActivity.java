@@ -147,6 +147,8 @@ public class MainActivity extends FlutterActivity {
 
     private long prevTotalCpu = -1;
     private long prevIdleCpu = -1;
+    private double prevUptimeSec = -1.0;
+    private double prevUptimeIdleSec = -1.0;
 
     private Map<String, Object> getSystemStats() {
         Map<String, Object> stats = new HashMap<>();
@@ -205,8 +207,34 @@ public class MainActivity extends FlutterActivity {
                     return 0.0;
                 }
             }
+        } catch (Throwable ignored) {
+            // Android 8+ SELinux blocks /proc/stat for untrusted_app; fall back to /proc/uptime.
+        }
+
+        try (java.io.BufferedReader reader = new java.io.BufferedReader(new java.io.FileReader("/proc/uptime"))) {
+            String line = reader.readLine();
+            if (line != null) {
+                String[] parts = line.trim().split("\\s+");
+                if (parts.length >= 2) {
+                    double uptimeSec = Double.parseDouble(parts[0]);
+                    double idleSec = Double.parseDouble(parts[1]);
+                    int cores = Math.max(1, Runtime.getRuntime().availableProcessors());
+                    if (prevUptimeSec >= 0.0 && uptimeSec > prevUptimeSec) {
+                        double dt = uptimeSec - prevUptimeSec;
+                        double dIdle = Math.max(0.0, idleSec - prevUptimeIdleSec);
+                        prevUptimeSec = uptimeSec;
+                        prevUptimeIdleSec = idleSec;
+                        double totalCoreTime = dt * cores;
+                        double usage = ((totalCoreTime - dIdle) * 100.0) / totalCoreTime;
+                        return Math.max(0.0, Math.min(100.0, usage));
+                    }
+                    prevUptimeSec = uptimeSec;
+                    prevUptimeIdleSec = idleSec;
+                    return 0.0;
+                }
+            }
         } catch (Throwable t) {
-            android.util.Log.w("MainActivity", "Unable to read /proc/stat: " + t.getMessage());
+            android.util.Log.w("MainActivity", "Unable to read /proc/uptime: " + t.getMessage());
         }
         return -1.0;
     }
