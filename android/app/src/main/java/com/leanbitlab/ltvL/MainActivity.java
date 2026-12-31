@@ -376,6 +376,26 @@ public class MainActivity extends FlutterActivity {
         return res;
     }
 
+    private void cleanupOtherBackups(File keepFile) {
+        File[] dirs = new File[] {
+                android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS),
+                getExternalFilesDir(null),
+                getFilesDir()
+        };
+        for (File dir : dirs) {
+            if (dir == null || !dir.isDirectory()) continue;
+            File[] matches = dir.listFiles((d, name) ->
+                    name.startsWith("arc_launcher_backup") && name.endsWith(".json"));
+            if (matches == null) continue;
+            for (File f : matches) {
+                if (!f.getAbsolutePath().equals(keepFile.getAbsolutePath())) {
+                    //noinspection ResultOfMethodCallIgnored
+                    f.delete();
+                }
+            }
+        }
+    }
+
     private File resolveBackupFile(boolean forWrite) {
         File downloadsDir = android.os.Environment.getExternalStoragePublicDirectory(
                 android.os.Environment.DIRECTORY_DOWNLOADS);
@@ -450,9 +470,10 @@ public class MainActivity extends FlutterActivity {
             root.put("files", filesJson);
 
             File outFile = resolveBackupFile(true);
-            try (java.io.FileOutputStream fos = new java.io.FileOutputStream(outFile)) {
+            try (java.io.FileOutputStream fos = new java.io.FileOutputStream(outFile, false)) {
                 fos.write(root.toString(2).getBytes(java.nio.charset.StandardCharsets.UTF_8));
             }
+            cleanupOtherBackups(outFile);
             res.put("ok", true);
             res.put("path", outFile.getAbsolutePath());
         } catch (Throwable t) {
