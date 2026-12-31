@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
 
 import '../flauncher_channel.dart';
 import 'app_bar_focus_ring.dart';
@@ -18,6 +17,7 @@ class SystemStatsRings extends StatefulWidget {
 
 class _SystemStatsRingsState extends State<SystemStatsRings>
     with WidgetsBindingObserver, SingleTickerProviderStateMixin {
+  final FLauncherChannel _channel = FLauncherChannel();
   Timer? _pollTimer;
   double _cpuPercent = 0.0;
   double _ramPercent = 0.0;
@@ -68,8 +68,7 @@ class _SystemStatsRingsState extends State<SystemStatsRings>
 
   Future<void> _fetchStats() async {
     if (!mounted) return;
-    final channel = context.read<FLauncherChannel>();
-    final stats = await channel.getSystemStats();
+    final stats = await _channel.getSystemStats();
     if (!mounted || stats.isEmpty) return;
 
     final cpu = (stats['cpuPercent'] as num?)?.toDouble() ?? -1.0;
@@ -87,8 +86,7 @@ class _SystemStatsRingsState extends State<SystemStatsRings>
     _isCleaning = true;
     _ramSpinController.forward(from: 0.0);
 
-    final channel = context.read<FLauncherChannel>();
-    final result = await channel.cleanMemory();
+    final result = await _channel.cleanMemory();
 
     if (!mounted) return;
     final freedMb = (result['freedMb'] as num?)?.toInt() ?? 0;
