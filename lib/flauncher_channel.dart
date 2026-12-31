@@ -316,6 +316,26 @@ class FLauncherChannel {
       return const {};
     }
   }
+
+  /// Exports SharedPreferences, SQLite database, and wallpaper to arc_launcher_backup.json.
+  Future<Map<String, dynamic>> exportSettingsBackup() async {
+    try {
+      final result = await _methodChannel.invokeMethod<Map<dynamic, dynamic>>('exportSettingsBackup');
+      return result?.cast<String, dynamic>() ?? const {};
+    } catch (e) {
+      return {'ok': false, 'error': e.toString()};
+    }
+  }
+
+  /// Imports SharedPreferences, SQLite database, and wallpaper from arc_launcher_backup.json.
+  Future<Map<String, dynamic>> importSettingsBackup() async {
+    try {
+      final result = await _methodChannel.invokeMethod<Map<dynamic, dynamic>>('importSettingsBackup');
+      return result?.cast<String, dynamic>() ?? const {};
+    } catch (e) {
+      return {'ok': false, 'error': e.toString()};
+    }
+  }
 }
 
 /// One wallpaper handed over by a Projectivy provider plugin.

@@ -1,4 +1,5 @@
 
+import 'package:arclauncher/flauncher_channel.dart';
 import 'package:arclauncher/providers/settings_service.dart';
 import 'package:arclauncher/widgets/rounded_switch_list_tile.dart';
 import 'package:arclauncher/widgets/settings/focusable_settings_tile.dart';
@@ -61,6 +62,36 @@ class MiscPanelPage extends StatelessWidget {
                 leading: const Icon(Icons.play_circle_outline),
                 title: Text(localizations.watchNextSectionTitle, style: Theme.of(context).textTheme.bodyMedium),
                 onPressed: () => Navigator.of(context).pushNamed(WatchNextPanelPage.routeName),
+              ),
+              FocusableSettingsTile(
+                leading: const Icon(Icons.upload_file),
+                title: Text('Export Settings Backup', style: Theme.of(context).textTheme.bodyMedium),
+                onPressed: () async {
+                  final res = await FLauncherChannel().exportSettingsBackup();
+                  if (!context.mounted) return;
+                  final ok = res['ok'] == true;
+                  final msg = ok
+                      ? 'Backup exported to ${res['path']}'
+                      : 'Export failed: ${res['error'] ?? 'Unknown error'}';
+                  ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+                    SnackBar(content: Text(msg), duration: const Duration(seconds: 3)),
+                  );
+                },
+              ),
+              FocusableSettingsTile(
+                leading: const Icon(Icons.download_for_offline),
+                title: Text('Import Settings Backup', style: Theme.of(context).textTheme.bodyMedium),
+                onPressed: () async {
+                  final res = await FLauncherChannel().importSettingsBackup();
+                  if (!context.mounted) return;
+                  final ok = res['ok'] == true;
+                  final msg = ok
+                      ? 'Backup restored! Restart launcher to apply.'
+                      : 'Import failed: ${res['error'] ?? 'Unknown error'}';
+                  ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+                    SnackBar(content: Text(msg), duration: const Duration(seconds: 3)),
+                  );
+                },
               ),
             ],
           ),

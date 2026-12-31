@@ -329,6 +329,166 @@ public class MainActivity extends FlutterActivity {
         return res;
     }
 
+    private File resolveBackupFile(boolean forWrite) {
+        File downloadsDir = android.os.Environment.getExternalStoragePublicDirectory(
+                android.os.Environment.DIRECTORY_DOWNLOADS);
+        File downloadFile = new File(downloadsDir, "arc_launcher_backup.json");
+        File fallbackDir = getExternalFilesDir(null);
+        File fallbackFile = fallbackDir != null
+                ? new File(fallbackDir, "arc_launcher_backup.json")
+                : new File(getFilesDir(), "arc_launcher_backup.json");
+
+        if (forWrite) {
+            if (downloadsDir != null && (downloadsDir.exists() || downloadsDir.mkdirs()) && downloadsDir.canWrite()) {
+                return downloadFile;
+            }
+            if (fallbackDir != null && !fallbackDir.exists()) {
+                fallbackDir.mkdirs();
+            }
+            return fallbackFile;
+        } else {
+            if (downloadFile.exists() && downloadFile.canRead()) {
+                return downloadFile;
+            }
+            return fallbackFile;
+        }
+    }
+
+    private Map<String, Object> exportSettingsBackup() {
+        Map<String, Object> res = new HashMap<>();
+        try {
+            org.json.JSONObject root = new org.json.JSONObject();
+            android.content.SharedPreferences prefs = getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE);
+            org.json.JSONObject prefsJson = new org.json.JSONObject();
+            for (Map.Entry<String, ?> entry : prefs.getAll().entrySet()) {
+                org.json.JSONObject item = new org.json.JSONObject();
+                Object val = entry.getValue();
+                if (val instanceof Boolean) {
+                    item.put("type", "bool");
+                    item.put("value", val);
+                } else if (val instanceof Integer) {
+                    item.put("type", "int");
+                    item.put("value", val);
+                } else if (val instanceof Long) {
+                    item.put("type", "long");
+                    item.put("value", val);
+                } else if (val instanceof Float) {
+                    item.put("type", "float");
+                    item.put("value", ((Float) val).doubleValue());
+                } else if (val instanceof String) {
+                    item.put("type", "string");
+                    item.put("value", val);
+                } else if (val instanceof java.util.Set) {
+                    item.put("type", "stringSet");
+                    org.json.JSONArray arr = new org.json.JSONArray();
+                    for (Object s : (java.util.Set<?>) val) {
+                        arr.put(String.valueOf(s));
+                    }
+                    item.put("value", arr);
+                }
+                prefsJson.put(entry.getKey(), item);
+            }
+            root.put("prefs", prefsJson);
+
+            File appFlutterDir = new File(getFilesDir().getParentFile(), "app_flutter");
+            String[] filesToBackup = new String[] { "db.sqlite", "db.sqlite-wal", "db.sqlite-shm", "wallpaper" };
+            org.json.JSONObject filesJson = new org.json.JSONObject();
+            for (String fname : filesToBackup) {
+                File f = new File(appFlutterDir, fname);
+                if (f.exists() && f.isFile() && f.length() > 0) {
+                    byte[] bytes = java.nio.file.Files.readAllBytes(f.toPath());
+                    filesJson.put(fname, android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP));
+                }
+            }
+            root.put("files", filesJson);
+
+            File outFile = resolveBackupFile(true);
+            try (java.io.FileOutputStream fos = new java.io.FileOutputStream(outFile)) {
+                fos.write(root.toString(2).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            }
+            res.put("ok", true);
+            res.put("path", outFile.getAbsolutePath());
+        } catch (Throwable t) {
+            android.util.Log.e("MainActivity", "Export backup failed", t);
+            res.put("ok", false);
+            res.put("error", t.getMessage());
+        }
+        return res;
+    }
+
+    private Map<String, Object> importSettingsBackup() {
+        Map<String, Object> res = new HashMap<>();
+        try {
+            File inFile = resolveBackupFile(false);
+            if (!inFile.exists()) {
+                res.put("ok", false);
+                res.put("error", "Backup file not found at " + inFile.getAbsolutePath());
+                return res;
+            }
+            String jsonStr = new String(java.nio.file.Files.readAllBytes(inFile.toPath()), java.nio.charset.StandardCharsets.UTF_8);
+            org.json.JSONObject root = new org.json.JSONObject(jsonStr);
+
+            if (root.has("prefs")) {
+                org.json.JSONObject prefsJson = root.getJSONObject("prefs");
+                android.content.SharedPreferences.Editor editor =
+                        getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE).edit();
+                editor.clear();
+                java.util.Iterator<String> keys = prefsJson.keys();
+                while (keys.hasNext()) {
+                    String key = keys.next();
+                    org.json.JSONObject item = prefsJson.getJSONObject(key);
+                    String type = item.optString("type", "string");
+                    switch (type) {
+                        case "bool" -> editor.putBoolean(key, item.getBoolean("value"));
+                        case "int" -> editor.putInt(key, item.getInt("value"));
+                        case "long" -> editor.putLong(key, item.getLong("value"));
+                        case "float" -> editor.putFloat(key, (float) item.getDouble("value"));
+                        case "string" -> editor.putString(key, item.getString("value"));
+                        case "stringSet" -> {
+                            org.json.JSONArray arr = item.getJSONArray("value");
+                            java.util.Set<String> set = new java.util.HashSet<>();
+                            for (int i = 0; i < arr.length(); i++) {
+                                set.add(arr.getString(i));
+                            }
+                            editor.putStringSet(key, set);
+                        }
+                    }
+                }
+                editor.commit();
+            }
+
+            if (root.has("files")) {
+                org.json.JSONObject filesJson = root.getJSONObject("files");
+                File appFlutterDir = new File(getFilesDir().getParentFile(), "app_flutter");
+                if (!appFlutterDir.exists()) {
+                    appFlutterDir.mkdirs();
+                }
+                for (String stale : new String[] { "db.sqlite-wal", "db.sqlite-shm" }) {
+                    File sf = new File(appFlutterDir, stale);
+                    if (sf.exists() && !filesJson.has(stale)) {
+                        sf.delete();
+                    }
+                }
+                java.util.Iterator<String> fkeys = filesJson.keys();
+                while (fkeys.hasNext()) {
+                    String fname = fkeys.next();
+                    byte[] bytes = android.util.Base64.decode(filesJson.getString(fname), android.util.Base64.DEFAULT);
+                    try (java.io.FileOutputStream fos = new java.io.FileOutputStream(new File(appFlutterDir, fname))) {
+                        fos.write(bytes);
+                    }
+                }
+            }
+
+            res.put("ok", true);
+            res.put("path", inFile.getAbsolutePath());
+        } catch (Throwable t) {
+            android.util.Log.e("MainActivity", "Import backup failed", t);
+            res.put("ok", false);
+            res.put("error", t.getMessage());
+        }
+        return res;
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -455,6 +615,18 @@ public class MainActivity extends FlutterActivity {
                 case "cleanMemory" -> {
                     imageExecutor.execute(() -> {
                         Map<String, Object> res = cleanMemory();
+                        mainHandler.post(() -> result.success(res));
+                    });
+                }
+                case "exportSettingsBackup" -> {
+                    imageExecutor.execute(() -> {
+                        Map<String, Object> res = exportSettingsBackup();
+                        mainHandler.post(() -> result.success(res));
+                    });
+                }
+                case "importSettingsBackup" -> {
+                    imageExecutor.execute(() -> {
+                        Map<String, Object> res = importSettingsBackup();
                         mainHandler.post(() -> result.success(res));
                     });
                 }
